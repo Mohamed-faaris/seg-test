@@ -1,5 +1,8 @@
+import csv
+
 import cv2
 import numpy as np
+import pytest
 
 from segtest import runner
 from segtest.types import Detection
@@ -14,8 +17,10 @@ class FakeAdapter:
         return None
 
     def predict(self, image_path, min_confidence, inference):
+        mask = np.zeros((80, 100), dtype=np.uint8)
+        mask[9:34, 9:34] = 1
         return [
-            Detection(0, "confident", 0.91, (8, 8, 35, 35)),
+            Detection(0, "confident", 0.91, (8, 8, 35, 35), mask),
             Detection(1, "uncertain", 0.12, (30, 15, 58, 50)),
         ]
 
@@ -64,7 +69,7 @@ def test_runner_builds_low_confidence_and_cross_model_sheets(tmp_path, monkeypat
         ],
     }
 
-    output = runner.run_experiment(config)
+    output = runner.run_experiment(config, comparison=True)
     sheets = output / "contact_sheets"
     assert (sheets / "model-a_high_confidence.jpg").is_file()
     assert (sheets / "model-a_low_confidence.jpg").is_file()
@@ -72,4 +77,56 @@ def test_runner_builds_low_confidence_and_cross_model_sheets(tmp_path, monkeypat
     assert (sheets / "comparison_low_confidence.jpg").is_file()
     assert (output / "metrics.json").is_file()
     assert (output / "benchmark.csv").is_file()
+    assert (output / "comparison_report.html").is_file()
+    assert (output / "comparison_data.json").is_file()
+    assert (output / "comparison.csv").is_file()
     assert (output / "model-a" / "annotated" / "sample.jpg").is_file()
+    visual_data = output / "model-a" / "visualization_data.json"
+    assert visual_data.is_file()
+    import json
+
+    payload = json.loads(visual_data.read_text())
+    assert payload["frames"][0]["image"] == "sample.png"
+    assert payload["frames"][0]["detections"][0]["id"] == "id_1"
+    assert payload["frames"][0]["detections"][0]["mask_polygons"]
+
+
+def test_collect_images_preserves_manifest_priority_order_and_checks_paths(tmp_path):
+    image_dir = tmp_path / "images"
+    image_dir.mkdir()
+    image_a = image_dir / "first.jpg"
+    image_b = image_dir / "second.jpg"
+    image_a.write_bytes(b"image-a")
+    image_b.write_bytes(b"image-b")
+    manifest = tmp_path / "manifest.csv"
+    with manifest.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["image", "priority"])
+        writer.writerow(["images/second.jpg", 9])
+        writer.writerow(["images/first.jpg", 3])
+
+    config = {"_config_dir": str(tmp_path)}
+    result = runner.collect_images(
+        {"images": str(image_dir), "manifest": str(manifest), "recursive": False},
+        config,
+    )
+    assert result == [image_b.resolve(), image_a.resolve()]
+
+
+def test_collect_images_rejects_manifest_path_traversal(tmp_path):
+    image_dir = tmp_path / "images"
+    image_dir.mkdir()
+    outside = tmp_path / "outside.jpg"
+    outside.write_bytes(b"not-an-image")
+    manifest = tmp_path / "manifest.csv"
+    with manifest.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["image"])
+        writer.writerow(["../outside.jpg"])
+
+    config = {"_config_dir": str(tmp_path)}
+    with pytest.raises(ValueError, match="escapes"):
+        runner.collect_images(
+            {"images": str(image_dir), "manifest": str(manifest)},
+            config,
+        )

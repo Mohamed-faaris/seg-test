@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "visualization": {
+    "palette": "rainbow_unique",
+    "outline": "both",
+    "border_width_px": 2,
+    "mask_fill": true,
+    "mask_opacity": 0.35,
+    "labels": {
+      "format": "id_{index}",
+      "placement": "top_legend",
+      "style": "color_swatch",
+      "size": "small"
+    }
+  },
+  "contact_sheet": {
+    "columns": 4,
+    "tile_border": true,
+    "tile_border_width_px": 2
+  }
+}

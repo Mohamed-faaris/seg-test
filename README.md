@@ -103,10 +103,56 @@ Results are placed in a timestamped directory under runs/ (configurable):
 
 - <model>/annotated/: annotated outputs for each input image.
 - <model>/predictions.json: normalized model predictions and per-image timing.
+- <model>/visualization_data.json: actual predicted boxes and mask contours for the browser style configurator.
 - contact_sheets/<model>_high_confidence.jpg: standard detections.
 - contact_sheets/<model>_low_confidence.jpg: uncertain detections for visual review.
 - contact_sheets/comparison_*.jpg: cross-model comparison sheets when multiple models run.
 - metrics.json and benchmark.csv: loading time, mean/median/p95 latency, FPS, detection counts, process RSS and peak RSS.
+
+
+## Compare checkpoints and export a report
+
+Use a dedicated comparison config with two or more model entries. Every configured model runs over the same ordered dataset and confidence thresholds:
+
+~~~bash
+.venv/bin/segtest validate-config --config configs/compare.yaml
+.venv/bin/segtest compare --config configs/compare.yaml
+~~~
+
+Compare mode creates a timestamped run directory with per-model predictions and annotations, contact sheets, benchmark metrics, and these report files:
+
+- `comparison_report.html` — plain, print-ready report for browser viewing.
+- `comparison_report.pdf` — A4 PDF export, generated automatically when Google Chrome is installed.
+- `comparison_data.json` — machine-readable report data.
+- `comparison.csv` — per-image comparison data for every model pair.
+
+The report uses a white page, black text, and simple tables. In the HTML report, the Report colour selector offers Minimal (default), Muted slate, and Muted sage themes. The selector changes only subtle table/header accents; instance mask colors remain unchanged. There is no PDF export. It contains model-level metrics, pairwise summary, per-image difference table, and a small visual-review appendix with side-by-side annotations for the frames with the largest detection-count differences. Keep the report beside the generated model folders so relative image links resolve.
+
+Instance IDs use `id_1`, `id_2`, and so on, assigned top-to-bottom and left-to-right within each frame. The small color swatches in the visual-review appendix correspond to the unique instance mask colors in the annotated images; the report layout itself remains monochrome.
+
+A larger detection count does not establish better accuracy. Precision, recall, IoU, and mask quality require ground-truth labels. For fair comparisons, use matching tasks, class maps, image sizes, confidence thresholds, and dataset ordering.
+
+## Configure annotation and contact-sheet appearance
+
+The HTML configurator previews real source frames, predicted boxes, and mask contours exported by the model run. It supports unique rainbow/high-contrast/pastel palettes, 1–5 px instance outlines, mask fill/opacity, `id_1` labels, top legend/menu placement, label styles, and contact-sheet tile settings.
+
+See [docs/visual-style-configurator.md](docs/visual-style-configurator.md) for the complete workflow. In brief:
+
+~~~bash
+# Generate actual prediction and mask data
+.venv/bin/segtest run --config configs/example.yaml
+
+# Serve the repo, then open tools/visual-style-configurator.html
+python3 -m http.server 8008
+~~~
+
+Select the RGB image folder and the run's `<model>/visualization_data.json` in the HTML page. Tune the appearance, download the generated JSON, and apply it to a new benchmark run:
+
+~~~bash
+.venv/bin/segtest run --config configs/example.yaml --style-config configs/my-visual-style.json
+~~~
+
+`configs/visual-style.example.json` contains the default style configuration. The browser preview uses actual model predictions; it does not synthesize placeholder rectangles. The JSON export includes simplified mask contours in original image coordinates. Full-resolution predicted masks continue to be used by the Python renderer.
 
 ## Custom model adapter contract
 
@@ -135,3 +181,36 @@ The Econ laptop currently exposes an Intel UHD integrated GPU; no NVIDIA CUDA de
 ~~~bash
 .venv/bin/pytest
 ~~~
+
+
+## Supplied giveaway-box handoff
+
+The configured example experiment is currently set up for the supplied local files:
+
+- RGB frames: \`data/box_labeling_handoff/images/\` — 86 JPG images at 1280×720.
+- Aligned depth: \`data/box_labeling_handoff/depth_mm_png/\` — 86 16-bit PNG images in millimetres.
+- \`data/box_labeling_handoff/manifest.csv\` — 86 frame records, hardest-priority frames first.
+- RF-DETR segmentation checkpoint: \`../../../Downloads/weights_14.pt\` relative to the example YAML (resolved from \`~/Downloads/weights_14.pt\` on the configured workstation).
+
+The handoff README specifies one instance mask per visible giveaway box, including its visible front, side and top faces. Touching boxes should remain separate instances; only visible regions of partly occluded boxes should be labelled. Other scene objects are outside this class scope. The archive contains images and depth only, not ground-truth instance masks.
+
+The runner follows manifest order when \`dataset.manifest\` is configured and validates that each referenced image exists and remains inside the configured image directory. Current RF-DETR inference uses RGB images. Depth is preserved for a later RGB-D evaluation stage and is not currently fed to this model adapter.
+
+The supplied checkpoint and dataset are intentionally excluded from Git. Keep the checkpoint in \`~/Downloads/weights_14.pt\` or change the \`models[0].weights\` path in \`configs/example.yaml\`.
+
+### CPU-only RF-DETR setup on the current workstation
+
+On Linux x86_64, uv resolves the official PyTorch CPU wheels for RF-DETR, avoiding unnecessary CUDA libraries on the Intel UHD laptop:
+
+~~~bash
+~/.local/bin/uv sync --extra rfdetr --extra dev --locked
+~~~
+
+Then run:
+
+~~~bash
+.venv/bin/segtest validate-config --config configs/example.yaml
+.venv/bin/segtest run --config configs/example.yaml
+~~~
+
+Do not commit model weights, datasets, generated output folders or any private training artifacts.

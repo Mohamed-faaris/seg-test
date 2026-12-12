@@ -9,7 +9,6 @@ __pycache__/
 
 # Model weights and generated runs
 weights/
-models/
 runs/
 outputs/
 *.pt
@@ -18,6 +17,9 @@ outputs/
 *.engine
 *.xml
 *.bin
+
+# User-provided local dataset (do not publish dataset with source code)
+/data/box_labeling_handoff/
 
 # Editors and OS
 .vscode/

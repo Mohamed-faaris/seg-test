@@ -1,10 +1,16 @@
 experiment:
-  name: model-comparison
+  name: giveaway-box-rfdetr
   output_dir: ../runs
 
 dataset:
-  images: ../data/images
-  recursive: true
+  # Use the RGB frames from the supplied RGB-D handoff.
+  images: ../data/box_labeling_handoff/images
+  # Preserve the manifest's hardest-first order for contact-sheet review.
+  manifest: ../data/box_labeling_handoff/manifest.csv
+  # Aligned 16-bit depth is verified and retained for future RGB-D analysis.
+  # Current RF-DETR segmentation inference consumes RGB images only.
+  depth_images: ../data/box_labeling_handoff/depth_mm_png
+  recursive: false
 
 inference:
   confidence_threshold: 0.25
@@ -17,15 +23,26 @@ inference:
 visualization:
   save_annotated_images: true
   draw_masks: true
-  draw_boxes: true
+  draw_boxes: false
   show_confidence: true
-  mask_alpha: 0.40
+  mask_alpha: 0.35
+  instance_style:
+    palette: rainbow_unique
+    outline: both
+    border_width_px: 2
+    mask_fill: true
+    mask_opacity: 0.35
+    labels:
+      format: "id_{index}"
+      placement: top_legend
+      style: color_swatch
+      size: small
 
 contact_sheets:
   enabled: true
   include_high_confidence: true
   include_low_confidence: true
-  include_no_detections: false
+  include_no_detections: true
   low_confidence_min: 0.01
   low_confidence_max: 0.25
   columns: 4
@@ -33,27 +50,26 @@ contact_sheets:
   tile_height: 280
   label_height: 34
   padding: 10
+  tile_border: true
+  tile_border_width: 2
 
 benchmark:
   save_json: true
   save_csv: true
 
 models:
-  - name: YOLO11n-seg
-    type: yolo
-    task: segment
-    weights: yolo11n-seg.pt
-    device: auto
-
-  - name: RF-DETR-Seg-Nano
+  - name: RF-DETR-Seg-Medium-4class
     type: rfdetr
+    variant: medium
+    num_classes: 4
+    # The checkpoint contains no class-name map. Keep IDs explicit instead of
+    # displaying the RF-DETR default COCO names, which are incorrect here.
+    class_names:
+      0: class_id_0
+      1: class_id_1
+      2: class_id_2
+      3: class_id_3
     task: segment
-    variant: nano
-    device: auto
-
-  # Custom PyTorch or ONNX adapter:
-  # - name: my-custom-model
-  #   type: custom
-  #   factory: my_models.adapter:load_model
-  #   weights: weights/custom.onnx
-  #   device: cpu
+    weights: ../../../Downloads/weights_14.pt
+    device: cpu
+    trust_checkpoint: false
