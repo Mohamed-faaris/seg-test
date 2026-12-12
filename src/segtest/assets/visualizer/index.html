@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SegTest · Annotation visualizer</title>
+<style>
+:root{font-family:Inter,system-ui,sans-serif;color:#192431;background:#f3f5f8;font-synthesis:none}
+*{box-sizing:border-box}body{margin:0}main{max-width:1440px;margin:auto;padding:24px}
+header{display:flex;justify-content:space-between;align-items:end;gap:12px;margin-bottom:18px}
+h1{font-size:25px;letter-spacing:-.6px;margin:0 0 4px}h2{font-size:14px;margin:0 0 12px}
+p{margin:0}.muted,.hint,.note{color:#697586}.small{font-size:11px}
+.layout{display:grid;grid-template-columns:340px minmax(0,1fr);gap:18px;align-items:start}
+.panel{background:#fff;border:1px solid #dfe5eb;border-radius:12px;box-shadow:0 3px 14px #1b293b0a;padding:17px}
+.controls{position:sticky;top:12px}.group{padding:12px 0;border-top:1px solid #e7ebef}.group:first-of-type{border-top:0;padding-top:0}
+.gt{font-size:11px;font-weight:750;letter-spacing:.08em;color:#778293;margin-bottom:9px}
+.field{display:grid;grid-template-columns:1fr 140px;gap:10px;align-items:center;margin:10px 0}
+.field label{font-weight:600}.field small{display:block;color:#7a8491;font-size:11px;font-weight:400}
+select{width:100%;border:1px solid #d4dce5;border-radius:7px;padding:8px;background:#fff;color:#182330;font:inherit;font-size:12px}
+input[type=range]{width:100%;accent-color:#245bdb}.range-value{text-align:right;color:#697586;font-size:11px}
+.check{display:flex;gap:9px;align-items:center;margin:9px 0}.check input{accent-color:#245bdb}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+button{padding:10px;border:1px solid #ccd5df;border-radius:8px;background:#fff;font-weight:650;font-size:12px;cursor:pointer;color:#182330}
+button.primary{background:#245bdb;color:#fff;border-color:#245bdb}
+.status{font-size:11px;color:#176b48;background:#e8f6ef;border:1px solid #caead8;border-radius:999px;padding:6px 10px}
+.preview-head,.config-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.preview-head h2,.config-head h2{margin:0}.stats{font-size:11px;color:#697586;text-align:right}
+.frame-shell{border:1px solid #dfe5eb;border-radius:9px;overflow:hidden;background:#202833}
+canvas{display:block;width:100%;height:auto;background:#202833}
+.frame-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;margin:10px 0}
+.tiles{padding:13px;background:#edf0f4;border:1px solid #dfe5eb;border-radius:9px;margin-top:13px}
+.tile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tile{background:#fff;border:1px solid #d5dce4;padding:7px;border-radius:8px;min-width:0}
+.tile canvas{height:150px;object-fit:contain;border-radius:4px}.caption{font-size:10px;color:#697586;margin:5px 2px;overflow-wrap:anywhere}
+.config{margin-top:15px}pre{margin:8px 0 0;background:#101925;color:#dce7f6;border-radius:8px;padding:13px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;font:12px/1.5 ui-monospace,monospace}
+.hint{font-size:11px;margin:9px 0 0;line-height:1.5}.empty{min-height:250px;display:flex;align-items:center;justify-content:center;text-align:center;color:#d0d8e2;padding:25px}
+@media(max-width:900px){main{padding:12px}.layout{grid-template-columns:1fr}.controls{position:static}header{align-items:start;flex-direction:column}}
+</style>
+</head>
+<body><main>
+<header><div><h1>SegTest · Annotation visualizer</h1><p class="muted">Preview real segmentation results and configure the rendering used by SegTest.</p></div><span class="status" id="sourceBadge">Loading baseline…</span></header>
+<div class="layout">
+<section class="panel controls">
+<h2>Visual settings</h2>
+<div class="group"><div class="gt">INSTANCE APPEARANCE</div>
+<div class="field"><label for="palette">Color palette<small>Stable unique color per instance</small></label><select id="palette"><option value="rainbow_unique">Rainbow · unique</option><option value="high_contrast">High contrast</option><option value="pastel_unique">Pastel</option><option value="vivid_unique">Vivid</option></select></div>
+<div class="field"><label for="outline">Outline target</label><select id="outline"><option value="bbox">Bounding box</option><option value="mask_contour">Mask contour</option><option value="both" selected>Mask + bounding box</option><option value="none">None</option></select></div>
+<div class="field"><label for="borderWidth">Border thickness</label><select id="borderWidth"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option></select></div>
+<label class="check"><input id="maskFill" type="checkbox" checked> Fill mask with instance color</label>
+<div class="field"><label for="opacity">Mask opacity</label><div><input id="opacity" type="range" min="5" max="85" step="5" value="35"><div class="range-value" id="opacityValue">35%</div></div></div>
+</div>
+<div class="group"><div class="gt">INSTANCE LABELS</div>
+<div class="field"><label for="labelFormat">ID convention</label><select id="labelFormat"><option value="id_{index}">id_1</option><option value="ID {index}">ID 1</option><option value="#{index}">#1</option><option value="{index}">1</option><option value="instance_{index}">instance_1</option></select></div>
+<div class="field"><label for="labelPlacement">Label placement</label><select id="labelPlacement"><option value="top_legend" selected>Menu card at top</option><option value="above_instance">Above instance</option><option value="inside_instance">Inside instance</option><option value="none">Hidden</option></select></div>
+<div class="field"><label for="labelStyle">Label style</label><select id="labelStyle"><option value="color_swatch" selected>Color swatch + ID</option><option value="colored_tag">Filled color tag</option><option value="outline_tag">2 px color border</option><option value="plain_text">Plain ID</option></select></div>
+<div class="field"><label for="labelSize">Label size</label><select id="labelSize"><option value="small" selected>Small</option><option value="medium">Medium</option><option value="large">Large</option></select></div>
+</div>
+<div class="group"><div class="gt">CONTACT SHEET</div>
+<div class="field"><label for="columns">Columns</label><select id="columns"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select></div>
+<label class="check"><input id="tileBorder" type="checkbox" checked> Border around each tile</label>
+<div class="field"><label for="tileBorderWidth">Tile border thickness</label><select id="tileBorderWidth"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></div>
+</div>
+<div class="actions"><button class="primary" id="copyConfig">Copy config</button><button id="downloadConfig">Download JSON</button><button id="reset">Reset defaults</button><button id="nextFrame">Next frame</button></div>
+<p class="hint" id="copyStatus">Choose a style, then export its JSON and pass it to <code>segtest run --style-config</code>.</p>
+</section>
+<section>
+<div class="panel">
+<div class="preview-head"><h2>Actual model output</h2><span id="frameStats" class="stats">Loading frame data…</span></div>
+<div class="frame-controls"><select id="frameSelect" disabled><option>Loading…</option></select><span class="note" id="thresholdNote"></span></div>
+<div class="frame-shell"><div id="emptyState" class="empty">Loading the committed sample baseline…</div><canvas id="previewCanvas" hidden></canvas></div>
+<div class="tiles"><div class="preview-head"><div class="gt">CONTACT-SHEET PREVIEW · REAL FRAMES</div><span class="note" id="contactSheetInfo">Loading frame tiles…</span></div><div class="tile-grid" id="contactSheetGrid"></div></div>
+</div>
+<div class="panel config"><div class="config-head"><h2>Generated style config</h2><span class="muted small">JSON · used by SegTest</span></div><pre id="configOutput">// Loading default style…</pre><p class="hint">The baseline above is real model output. To inspect another experiment, start <code>segtest visualize --run-dir …</code>; the same controls will load that run automatically.</p></div>
+</section>
+</div></main>
+<script>
+const $=id=>document.getElementById(id);
+const controlIds=["palette","outline","borderWidth","maskFill","opacity","labelFormat","labelPlacement","labelStyle","labelSize","columns","tileBorder","tileBorderWidth"];
+const defaults={palette:"rainbow_unique",outline:"both",borderWidth:"2",maskFill:true,opacity:"35",labelFormat:"id_{index}",labelPlacement:"top_legend",labelStyle:"color_swatch",labelSize:"small",columns:"4",tileBorder:true,tileBorderWidth:"2"};
+let runData=null,currentIndex=0,imageCache=new Map(),renderTicket=0;
+function values(){const v={};controlIds.forEach(k=>{const e=$(k);v[k]=e.type==="checkbox"?e.checked:e.value});return v}
+function idText(i,fmt){return fmt.replace("{index}",String(i+1))}
+function paletteColor(i,palette){
+ const h=((i*137.508+(palette==="high_contrast"?18:0))%360)/360;
+ let s=.92,l=.52;if(palette==="high_contrast"){s=1;l=.45}else if(palette==="pastel_unique"){s=.72;l=.76}else if(palette==="vivid_unique"){s=.90;l=i%2===0?.53:.48}
+ const a=s*Math.min(l,1-l),f=n=>{const k=(n+h*12)%12;return l-a*Math.max(-1,Math.min(k-3,9-k,1))};
+ return "rgb("+[f(0),f(8),f(4)].map(x=>Math.round(x*255)).join(",")+")";
+}
+function styleConfig(v){return {schema_version:1,visualization:{palette:v.palette,outline:v.outline,border_width_px:Number(v.borderWidth),mask_fill:v.maskFill,mask_opacity:Number(v.opacity)/100,labels:{format:v.labelFormat,placement:v.labelPlacement,style:v.labelStyle,size:v.labelSize}},contact_sheet:{columns:Number(v.columns),tile_border:v.tileBorder,tile_border_width_px:Number(v.tileBorderWidth)}}}
+async function getImage(frame){
+ if(imageCache.has(frame.image))return imageCache.get(frame.image);
+ const img=new Image();img.src=frame.image_url;await img.decode();imageCache.set(frame.image,img);return img;
+}
+function makeLegend(detections,v,width,compact){
+ const columns=compact?4:Math.max(1,Math.min(8,Math.floor(width/130))),limit=compact?12:detections.length,items=detections.slice(0,limit),more=detections.length-items.length;
+ const rowH=compact?23:(v.labelSize==="large"?42:v.labelSize==="medium"?34:29),rows=Math.max(1,Math.ceil(items.length/columns))+(more?1:0),height=rows*rowH+10;
+ const c=document.createElement("canvas");c.width=width;c.height=height;const x=c.getContext("2d");x.fillStyle="#182330";x.fillRect(0,0,width,height);
+ items.forEach((d,i)=>{const row=Math.floor(i/columns),col=i%columns,cell=width/columns,left=col*cell,top=5+row*rowH,color=paletteColor(i,v.palette),label=idText(i,v.labelFormat),sw=compact?12:16,fs=compact?10:(v.labelSize==="large"?15:v.labelSize==="medium"?13:11);x.font="600 "+fs+"px system-ui";const labelW=x.measureText(label).width+26,tagH=rowH-7;
+ if(v.labelStyle==="color_swatch"){x.fillStyle=color;x.fillRect(left+7,top+(tagH-sw)/2,sw,sw);x.strokeStyle=color;x.lineWidth=2;x.strokeRect(left+6,top+(tagH-sw)/2-1,sw+2,sw+2);x.fillStyle="#f5f7fa";x.fillText(label,left+29,top+tagH/2+fs*.35)}
+ else if(v.labelStyle==="colored_tag"){x.fillStyle=color;x.fillRect(left+5,top,Math.min(cell-10,labelW),tagH);x.fillStyle="#101820";x.fillText(label,left+10,top+tagH/2+fs*.35)}
+ else if(v.labelStyle==="outline_tag"){x.strokeStyle=color;x.lineWidth=2;x.strokeRect(left+5,top,Math.min(cell-10,labelW),tagH);x.fillStyle="#f5f7fa";x.fillText(label,left+10,top+tagH/2+fs*.35)}
+ else{x.fillStyle=color;x.fillText(label,left+7,top+tagH/2+fs*.35)}
+ });
+ if(more){x.font="600 11px system-ui";x.fillStyle="#c7d2df";x.fillText("+ "+more+" more instances",8,height-7)}
+ return c;
+}
+function drawFrame(canvas,img,frame,v,compact=false){
+ const detections=frame.detections||[],top=v.labelPlacement==="top_legend"&&detections.length>0,ctx=canvas.getContext("2d");
+ const legend=top?makeLegend(detections,v,canvas.width,compact):null,legendH=legend?legend.height:0;
+ const availH=Math.max(1,canvas.height-legendH),scale=Math.min(canvas.width/img.naturalWidth,availH/img.naturalHeight),w=Math.round(img.naturalWidth*scale),h=Math.round(img.naturalHeight*scale),offsetX=Math.round((canvas.width-w)/2);
+ ctx.fillStyle="#202833";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,offsetX,legendH,w,h);if(legend)ctx.drawImage(legend,0,0);
+ const sx=scale,sy=scale;ctx.save();ctx.translate(offsetX,legendH);
+ detections.forEach((d,i)=>{
+  const color=paletteColor(i,v.palette),box=d.bbox_xyxy||[0,0,0,0],polygons=d.mask_polygons||[];
+  if(v.maskFill&&polygons.length){ctx.beginPath();polygons.forEach(poly=>{if(poly.length<3)return;ctx.moveTo(poly[0][0]*sx,poly[0][1]*sy);for(let j=1;j<poly.length;j++)ctx.lineTo(poly[j][0]*sx,poly[j][1]*sy);ctx.closePath()});ctx.globalAlpha=Number(v.opacity)/100;ctx.fillStyle=color;ctx.fill("evenodd");ctx.globalAlpha=1}
+  if((v.outline==="mask_contour"||v.outline==="both")&&polygons.length){ctx.beginPath();polygons.forEach(poly=>{if(poly.length<3)return;ctx.moveTo(poly[0][0]*sx,poly[0][1]*sy);for(let j=1;j<poly.length;j++)ctx.lineTo(poly[j][0]*sx,poly[j][1]*sy);ctx.closePath()});ctx.strokeStyle=color;ctx.lineWidth=Number(v.borderWidth);ctx.lineJoin="round";ctx.stroke()}
+  if(v.outline==="bbox"||v.outline==="both"){ctx.strokeStyle=color;ctx.lineWidth=Number(v.borderWidth);ctx.strokeRect(box[0]*sx,box[1]*sy,(box[2]-box[0])*sx,(box[3]-box[1])*sy)}
+  if(v.labelPlacement==="above_instance"||v.labelPlacement==="inside_instance"){const label=idText(i,v.labelFormat),fs=v.labelSize==="large"?16:v.labelSize==="medium"?13:11;ctx.font="600 "+fs+"px system-ui";const tw=ctx.measureText(label).width+10,th=fs+10,x=Math.max(0,Math.min(box[0]*sx,canvas.width-tw)),y=Math.max(th,v.labelPlacement==="inside_instance"?box[1]*sy+th:box[1]*sy);if(v.labelStyle==="colored_tag"){ctx.fillStyle=color;ctx.fillRect(x,y-th,tw,th);ctx.fillStyle="#111"}else if(v.labelStyle==="outline_tag"){ctx.strokeStyle=color;ctx.lineWidth=2;ctx.strokeRect(x,y-th,tw,th);ctx.fillStyle="#fff"}else ctx.fillStyle="#fff";ctx.fillText(label,x+5,y-5)}
+ });
+ ctx.restore();if(!detections.length){ctx.fillStyle="#fff";ctx.font="14px system-ui";ctx.fillText("No detections above the reporting threshold",16,24)}
+ if(v.tileBorder){ctx.strokeStyle="#dbe1e8";ctx.lineWidth=Number(v.tileBorderWidth);ctx.strokeRect(1,1,canvas.width-2,canvas.height-2)}
+ return {detections:detections.length,masks:detections.filter(d=>(d.mask_polygons||[]).length).length};
+}
+async function renderAll(){
+ if(!runData)return;const ticket=++renderTicket,index=Number($("frameSelect").value),frame=runData.frames[index];if(!frame)return;
+ const v=values();$("opacityValue").textContent=v.opacity+"%";$("configOutput").textContent=JSON.stringify(styleConfig(v),null,2);
+ try{
+  const img=await getImage(frame);if(ticket!==renderTicket)return;
+  const canvas=$("previewCanvas"),cols=Math.max(1,Math.min(8,Math.floor(frame.width/130))),rows=Math.ceil((frame.detections||[]).length/cols),rowH=v.labelSize==="large"?42:v.labelSize==="medium"?34:29,legendH=v.labelPlacement==="top_legend"&&rows?rows*rowH+10:0;
+  canvas.hidden=false;$("emptyState").hidden=true;canvas.width=frame.width;canvas.height=frame.height+legendH;const stats=drawFrame(canvas,img,frame,v);
+  $("frameStats").textContent=stats.detections+" instances · "+stats.masks+" masks · "+frame.width+"×"+frame.height;
+  const grid=$("contactSheetGrid"),columns=Number(v.columns),previewFrames=runData.frames.slice(0,Math.min(12,runData.frames.length));
+  grid.style.gridTemplateColumns="repeat("+columns+",minmax(0,1fr))";grid.innerHTML="";
+  for(const tileFrame of previewFrames){
+   const tileImage=tileFrame===frame?img:await getImage(tileFrame);if(ticket!==renderTicket)return;
+   const tile=document.createElement("div");tile.className="tile";
+   const tileCanvas=document.createElement("canvas");tileCanvas.width=640;tileCanvas.height=360;
+   drawFrame(tileCanvas,tileImage,tileFrame,v,true);
+   const caption=document.createElement("div");caption.className="caption";caption.textContent=tileFrame.image;
+   tile.append(tileCanvas,caption);grid.appendChild(tile);
+  }
+  $("contactSheetInfo").textContent="Showing "+previewFrames.length+" of "+runData.frames.length+" frames · "+columns+" columns";
+ }catch(error){$("frameStats").textContent="Preview error: "+error.message}
+}
+async function loadBaseline(){
+ try{
+  const response=await fetch("/api/visualization");if(!response.ok)throw new Error("HTTP "+response.status);
+  runData=await response.json();if(runData.schema_version!==1||!Array.isArray(runData.frames)||!runData.frames.length)throw new Error("No valid visualization frames were supplied.");
+  $("sourceBadge").textContent=runData.source_label||runData.model;
+  $("thresholdNote").textContent="confidence ≥ "+Number(runData.confidence_threshold).toFixed(2);
+  const select=$("frameSelect");select.innerHTML="";
+  runData.frames.forEach((f,i)=>{const option=document.createElement("option");option.value=String(i);option.textContent=f.image+" · "+(f.detections||[]).length+" instances";select.appendChild(option)});
+  select.disabled=false;$("emptyState").textContent="";renderAll();
+ }catch(error){$("sourceBadge").textContent="Visualizer error";$("emptyState").textContent="Could not load data: "+error.message;$("frameStats").textContent=error.message}
+}
+function renderSettings(){const v=values();$("opacityValue").textContent=v.opacity+"%";$("configOutput").textContent=JSON.stringify(styleConfig(v),null,2);renderAll()}
+controlIds.forEach(id=>{$(id).addEventListener("input",renderSettings);$(id).addEventListener("change",renderSettings)});
+$("frameSelect").addEventListener("change",renderAll);
+$("nextFrame").onclick=()=>{if(runData){$("frameSelect").value=String((Number($("frameSelect").value)+1)%runData.frames.length);renderAll()}};
+$("reset").onclick=()=>{Object.entries(defaults).forEach(([k,v])=>{if($(k).type==="checkbox")$(k).checked=v;else $(k).value=v});renderSettings();$("copyStatus").textContent="Default visual style restored."};
+$("copyConfig").onclick=async()=>{try{await navigator.clipboard.writeText($("configOutput").textContent);$("copyStatus").textContent="Copied. Save the JSON as a style config."}catch(e){$("copyStatus").textContent="Clipboard unavailable; use Download JSON."}};
+$("downloadConfig").onclick=()=>{const blob=new Blob([$("configOutput").textContent],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="segtest-visual-style.json";a.click();URL.revokeObjectURL(url);$("copyStatus").textContent="Downloaded segtest-visual-style.json."};
+loadBaseline();
+</script></body></html>

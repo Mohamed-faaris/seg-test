@@ -86,6 +86,7 @@ def test_runner_builds_low_confidence_and_cross_model_sheets(tmp_path, monkeypat
     import json
 
     payload = json.loads(visual_data.read_text())
+    assert payload["image_root"] == str(image_dir.resolve())
     assert payload["frames"][0]["image"] == "sample.png"
     assert payload["frames"][0]["detections"][0]["id"] == "id_1"
     assert payload["frames"][0]["detections"][0]["mask_polygons"]

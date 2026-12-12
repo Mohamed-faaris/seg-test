@@ -377,6 +377,7 @@ def run_experiment(config: dict[str, Any], *, comparison: bool = False) -> Path:
                 "schema_version": 1,
                 "model": model_name,
                 "confidence_threshold": confidence_threshold,
+                "image_root": str(resolve_path(config["dataset"]["images"], config)),
                 "image_count": len(visualization_frames),
                 "frames": visualization_frames,
             },

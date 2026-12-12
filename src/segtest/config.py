@@ -130,7 +130,7 @@ def resolve_path(value: str | Path, config: dict[str, Any]) -> Path:
 
 
 def apply_visual_style(config: dict[str, Any], style_path: str | Path | None) -> dict[str, Any]:
-    """Apply the JSON exported by tools/visual-style-configurator.html."""
+    """Apply a JSON style exported by the built-in SegTest visualizer."""
     if style_path is None:
         return config
     path = Path(style_path).expanduser().resolve()
