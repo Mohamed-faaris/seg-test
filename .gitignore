@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+
+# Model weights and generated runs
+weights/
+models/
+runs/
+outputs/
+*.pt
+*.pth
+*.onnx
+*.engine
+*.xml
+*.bin
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store

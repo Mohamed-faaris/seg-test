@@ -1,0 +1,38 @@
+[project]
+name = "seg-test"
+version = "0.1.0"
+description = "Config-driven computer-vision inference, visual comparison, and benchmarking"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.26",
+  "opencv-python-headless>=4.9",
+  "Pillow>=10.0",
+  "PyYAML>=6.0",
+  "psutil>=5.9",
+]
+
+[project.optional-dependencies]
+yolo = ["ultralytics>=8.3"]
+rfdetr = ["rfdetr>=1.0"]
+onnx = ["onnxruntime>=1.18"]
+all-models = ["ultralytics>=8.3", "rfdetr>=1.0", "onnxruntime>=1.18"]
+dev = ["pytest>=8.0", "ruff>=0.6"]
+
+[project.scripts]
+segtest = "segtest.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/segtest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
