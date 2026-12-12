@@ -241,37 +241,71 @@ def _render_html(data: dict[str, Any], run_dir: Path) -> str:
             "</tr>"
         )
 
-    # Include a small number of representative frames rather than placing
-    # dozens of large images inside the formal report.
-    visual_examples = []
-    for row in comparison_rows[:6]:
+    # Build a compact payload for the interactive scan browser. Scans are
+    # ordered by the largest detection-count differences first.
+    scan_payload: list[dict[str, Any]] = []
+    baseline_name = model_names[0] if model_names else ""
+    candidate_name = model_names[1] if len(model_names) > 1 else ""
+
+    for row in comparison_rows:
         frame = row["frame"]
-        visual_columns = []
-        for model_name in model_names[:2]:
-            result = frame["models"].get(model_name, {})
-            annotated = result.get("annotated")
-            if annotated:
-                image_html = (
-                    f"<img src='{_e(annotated)}' alt='Annotated frame {_e(frame['name'])} "
-                    f"for {_e(model_name)}'>"
-                )
-            else:
-                image_html = "<p class='note'>Annotated image unavailable.</p>"
-            visual_columns.append(
-                "<div class='visual-column'>"
-                f"<h4>{_e(model_name)}</h4>"
-                f"<p>{_integer(result.get('detection_count'))} detections; "
-                f"{_metric_cell(result.get('inference_ms'), ' ms')}</p>"
-                f"{_render_instance_legend(result.get('instances') or [])}"
-                f"{image_html}"
-                "</div>"
-            )
-        visual_examples.append(
-            "<section class='visual-example'>"
-            f"<h3>{_e(frame['name'])}</h3>"
-            "<div class='visual-grid'>" + "".join(visual_columns) + "</div></section>"
+        scan_payload.append(
+            {
+                "name": frame["name"],
+                "delta": row["count_delta"],
+                "baseline": {
+                    "name": baseline_name,
+                    **frame["models"].get(baseline_name, {}),
+                },
+                "candidate": {
+                    "name": candidate_name,
+                    **frame["models"].get(candidate_name, {}),
+                },
+            }
         )
 
+    scan_options = "".join(
+        f"<option value='{index}'>{_e(item['name'])} "
+        f"(detection difference: {_signed(item['delta'], 0)})</option>"
+        for index, item in enumerate(scan_payload)
+    )
+    initial_scan = scan_payload[0] if scan_payload else {}
+    initial_baseline = initial_scan.get("baseline", {})
+    initial_candidate = initial_scan.get("candidate", {})
+
+    def initial_model_panel(model: dict[str, Any], panel_class: str, prefix: str) -> str:
+        image_src = model.get("annotated")
+        return (
+            f"<article class='scan-model {panel_class}'>"
+            f"<div class='scan-model-heading'><h3 id='{prefix}Name'>{_e(model.get('name') or 'Model')}</h3>"
+            f"<span class='model-dot'></span></div>"
+            f"<p class='scan-model-stats' id='{prefix}Stats'>{_integer(model.get('detection_count'))} detections"
+            f" &nbsp; · &nbsp; {_percentage(model.get('mean_confidence'))} mean confidence"
+            f" &nbsp; · &nbsp; {_metric_cell(model.get('inference_ms'), ' ms')}</p>"
+            f"<div class='scan-legend' id='{prefix}Legend' aria-label='Instance IDs'>"
+            f"{_render_instance_legend(model.get('instances') or [])}</div>"
+            f"<div class='scan-image-wrap'>"
+            + (
+                f"<img class='scan-image' id='{prefix}Image' src='{_e(image_src)}' "
+                f"alt='Annotated scan for {_e(model.get('name', 'model'))}'>"
+                f"<div class='image-empty' id='{prefix}Empty' hidden></div>"
+                if image_src
+                else f"<img class='scan-image' id='{prefix}Image' hidden alt='Annotated scan'>"
+                f"<div class='image-empty' id='{prefix}Empty'>Annotation unavailable for this scan.</div>"
+            )
+            + "</div>"
+            "</article>"
+        )
+
+    initial_scan_panels = (
+        initial_model_panel(initial_baseline, "baseline-panel", "baseline")
+        + initial_model_panel(initial_candidate, "candidate-panel", "candidate")
+        if scan_payload
+        else "<p class='note'>No scan comparison data is available.</p>"
+    )
+    scan_payload_json = json.dumps(scan_payload, ensure_ascii=False).replace(
+        "</", "<" + chr(92) + "/"
+    )
     generated_at = data.get("generated_at", "")
     title = "Model comparison report"
     return f"""<!doctype html>
@@ -283,71 +317,103 @@ def _render_html(data: dict[str, Any], run_dir: Path) -> str:
 <style>
 @page {{ size: A4; margin: 15mm 14mm; }}
 * {{ box-sizing: border-box; }}
-:root {{ --accent: #333; --rule: #777; --table-head: #eee; --table-alt: #fafafa; }}
-html, body {{ background: #fff; color: #111; }}
-body {{ margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 10pt; line-height: 1.4; }}
-body[data-theme="slate"] {{ --accent: #52677f; --rule: #9aa7b5; --table-head: #edf1f5; --table-alt: #f8fafc; }}
-body[data-theme="sage"] {{ --accent: #596b5f; --rule: #a2ada5; --table-head: #eef2ef; --table-alt: #fafcfb; }}
-main {{ max-width: 1100px; margin: 0 auto; }}
-.report-toolbar {{ display: flex; justify-content: space-between; align-items: end; gap: 12px; flex-wrap: wrap; margin-bottom: 7mm; }}
-.theme-picker {{ display: flex; align-items: center; gap: 8px; font-size: 9pt; }}
-.theme-picker select {{ border: 1px solid #aaa; background: #fff; color: #111; padding: 5px 8px; border-radius: 3px; font: inherit; }}
-h1 {{ font-size: 22pt; font-weight: 700; margin: 0 0 5mm; }}
-h2 {{ font-size: 14pt; margin: 9mm 0 3mm; padding-bottom: 2mm; border-bottom: 1px solid var(--accent); }}
-h3 {{ font-size: 11pt; margin: 0 0 3mm; }}
+:root {{
+  --ink: #202833;
+  --muted: #647181;
+  --line: #d8dee6;
+  --soft: #f5f7fa;
+  --blue: #32679a;
+  --blue-soft: #edf3f9;
+  --teal: #267d78;
+  --teal-soft: #edf6f4;
+  --amber: #a86e2e;
+  --amber-soft: #faf3e9;
+  --violet: #7162a2;
+  --violet-soft: #f2f0f8;
+}}
+html, body {{ background: #fff; color: var(--ink); }}
+body {{ margin: 0; font-family: Arial, Helvetica, sans-serif; font-size: 10pt; line-height: 1.45; }}
+main {{ max-width: 1120px; margin: 0 auto; }}
+.report-header {{ border-bottom: 2px solid var(--blue); padding-bottom: 5mm; margin-bottom: 7mm; }}
+h1 {{ font-size: 22pt; font-weight: 700; margin: 0 0 3mm; color: var(--ink); }}
+h2 {{ font-size: 14pt; margin: 9mm 0 3mm; padding: 0 0 2mm 3mm; border-bottom: 1px solid var(--line); border-left: 3px solid var(--teal); }}
+h3 {{ font-size: 11pt; margin: 0 0 2mm; }}
 h4 {{ font-size: 9pt; margin: 0 0 2mm; }}
 p {{ margin: 2mm 0 3mm; }}
-.metadata {{ margin-bottom: 7mm; }}
-.note {{ font-size: 8.5pt; }}
+.metadata {{ color: var(--muted); margin: 0; }}
+.note {{ color: var(--muted); font-size: 8.5pt; }}
 table {{ width: 100%; border-collapse: collapse; margin: 3mm 0 5mm; }}
-th, td {{ border: 1px solid var(--rule); padding: 2mm 2.2mm; text-align: left; vertical-align: top; }}
-thead th {{ background: var(--table-head); font-weight: 700; }}
-tbody tr:nth-child(even) {{ background: var(--table-alt); }}
+th, td {{ border: 1px solid var(--line); padding: 2mm 2.2mm; text-align: left; vertical-align: top; }}
+thead th {{ background: var(--blue-soft); color: #244b70; font-weight: 700; }}
+tbody tr:nth-child(even) {{ background: #fafbfd; }}
 tbody tr {{ break-inside: avoid; }}
 .numeric {{ text-align: right; font-variant-numeric: tabular-nums; }}
-.summary-table th {{ width: 27%; background: var(--table-head); }}
+.summary-table th {{ width: 27%; background: var(--teal-soft); color: #205e59; }}
 .summary-table td {{ width: 24%; }}
 .instance-legend {{ display: flex; flex-wrap: wrap; gap: 2mm 3mm; margin: 2mm 0 3mm; }}
-.instance {{ display: inline-flex; align-items: center; gap: 1.5mm; font-size: 7.5pt; }}
-.instance i {{ display: inline-block; width: 3mm; height: 3mm; border: 1px solid #333; }}
-.visual-example {{ margin: 7mm 0; break-inside: avoid; }}
-.visual-grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }}
-.visual-column {{ min-width: 0; }}
-.visual-column img {{ width: 100%; height: auto; max-height: 105mm; object-fit: contain; border: 1px solid #777; }}
-.footer {{ border-top: 1px solid #777; margin-top: 9mm; padding-top: 2mm; font-size: 8pt; }}
+.instance {{ display: inline-flex; align-items: center; gap: 1.5mm; font-size: 7.5pt; color: var(--ink); }}
+.instance i {{ display: inline-block; width: 3mm; height: 3mm; border: 1px solid #333; border-radius: 1px; }}
+.scan-browser {{ border: 1px solid var(--line); border-radius: 6px; padding: 4mm; background: #fff; }}
+.scan-controls {{ display: flex; flex-wrap: wrap; align-items: end; gap: 3mm; margin-bottom: 4mm; }}
+.control-group {{ display: flex; flex-direction: column; gap: 1mm; min-width: 180px; }}
+.control-group label {{ font-size: 8pt; font-weight: 700; color: var(--muted); }}
+.control-group select {{ min-height: 34px; padding: 6px 9px; border: 1px solid #bdc8d4; border-radius: 4px; background: #fff; color: var(--ink); font: inherit; }}
+.scan-nav {{ display: flex; gap: 2mm; }}
+.scan-nav button {{ min-height: 34px; padding: 6px 12px; border: 1px solid #b7c5d3; border-radius: 4px; background: var(--blue-soft); color: #244b70; font: inherit; cursor: pointer; }}
+.scan-nav button:hover {{ background: #dfeaf5; }}
+.scan-summary {{ margin: 0 0 3mm; padding: 2.5mm 3mm; border-radius: 4px; background: var(--amber-soft); color: #754b1f; font-weight: 600; }}
+.scan-grid {{ display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4mm; align-items: start; }}
+.scan-model {{ min-width: 0; padding: 3mm; border: 1px solid var(--line); border-radius: 5px; background: #fff; }}
+.scan-model.baseline-panel {{ border-top: 3px solid var(--blue); }}
+.scan-model.candidate-panel {{ border-top: 3px solid var(--teal); }}
+.scan-model-heading {{ display: flex; justify-content: space-between; align-items: center; gap: 2mm; }}
+.model-dot {{ width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; background: var(--blue); }}
+.candidate-panel .model-dot {{ background: var(--teal); }}
+.scan-model-stats {{ color: var(--muted); font-size: 8pt; min-height: 10mm; }}
+.scan-legend {{ min-height: 8mm; }}
+.scan-image-wrap {{ border: 1px solid var(--line); border-radius: 3px; overflow: auto; background: #f7f8fa; }}
+.scan-image {{ display: block; width: 100%; height: auto; }}
+.image-empty {{ min-height: 90mm; display: grid; place-items: center; color: var(--muted); font-size: 9pt; }}
+.scan-browser[data-view="baseline"] .candidate-panel {{ display: none; }}
+.scan-browser[data-view="candidate"] .baseline-panel {{ display: none; }}
+.scan-browser[data-view="baseline"] .scan-grid,
+.scan-browser[data-view="candidate"] .scan-grid {{ grid-template-columns: minmax(0, 1fr); }}
+.scan-position {{ color: var(--violet); background: var(--violet-soft); font-size: 8pt; margin-left: auto; padding: 2px 7px; border-radius: 3px; }}
+.footer {{ border-top: 1px solid var(--line); margin-top: 9mm; padding-top: 2mm; color: var(--muted); font-size: 8pt; }}
 @media screen {{
   body {{ padding: 12mm; }}
-  main {{ max-width: 1100px; }}
+  main {{ max-width: 1120px; }}
+}}
+@media (max-width: 760px) {{
+  .scan-grid {{ grid-template-columns: minmax(0, 1fr); }}
+  .control-group {{ flex: 1 1 100%; min-width: 0; }}
+  .scan-position {{ margin-left: 0; }}
 }}
 @media print {{
-  a {{ color: #000; text-decoration: none; }}
+  .scan-controls {{ display: none; }}
+  .scan-grid {{ grid-template-columns: 1fr 1fr !important; }}
+  .scan-model {{ break-inside: avoid; }}
+  .scan-image {{ max-height: 110mm; object-fit: contain; }}
   thead {{ display: table-header-group; }}
   tfoot {{ display: table-footer-group; }}
   tr, img {{ break-inside: avoid; }}
   h2 {{ break-after: avoid; }}
-  .visual-example {{ page-break-inside: avoid; }}
-  .footer {{ page-break-inside: avoid; }}
-  .theme-picker {{ display: none; }}
+  .footer {{ break-inside: avoid; }}
 }}
 </style>
 </head>
-<body data-theme="minimal">
+<body>
 <main>
+<header class="report-header">
 <h1>{title}</h1>
-<div class="report-toolbar">
 <div class="metadata">
-<p><b>Experiment:</b> {_e(data.get("experiment", "—"))}</p>
-<p><b>Generated:</b> {_e(generated_at or "—")}</p>
-<p><b>Images:</b> {_integer(len(frames))} &nbsp; <b>Models:</b> {_integer(len(models))} &nbsp; <b>Confidence threshold:</b> {_percentage(threshold)}</p>
+<b>Experiment:</b> {_e(data.get("experiment", "—"))}
+&nbsp; · &nbsp; <b>Generated:</b> {_e(generated_at or "—")}
+&nbsp; · &nbsp; <b>Scans:</b> {_integer(len(frames))}
+&nbsp; · &nbsp; <b>Models:</b> {_integer(len(models))}
+&nbsp; · &nbsp; <b>Confidence threshold:</b> {_percentage(threshold)}
 </div>
-<label class="theme-picker" for="reportTheme"><b>Report colour</b>
-<select id="reportTheme">
-<option value="minimal">Minimal</option>
-<option value="slate">Muted slate</option>
-<option value="sage">Muted sage</option>
-</select>
-</label>
-</div>
+</header>
 
 <h2>1. Model metrics</h2>
 <p class="note">Detection totals include predictions at or above the configured confidence threshold. Confidence is not an accuracy metric.</p>
@@ -374,19 +440,123 @@ tbody tr {{ break-inside: avoid; }}
 <tbody>{"".join(image_rows)}</tbody>
 </table>
 
-<h2>4. Visual review</h2>
-<p class="note">The following frames have the largest differences in prediction counts. Instance IDs and their color swatches are shown above each annotated image. The colors in the images identify separate instances; the report layout itself uses plain black-and-white formatting.</p>
-{"".join(visual_examples)}
+<h2>4. Scan comparison</h2>
+<p class="note">Choose a scan to compare the model outputs for that exact frame. Scans are ordered by the largest difference in detection counts. Switch the view to inspect either model separately.</p>
+<section class="scan-browser" id="scanBrowser" data-view="side-by-side">
+<div class="scan-controls">
+<div class="control-group">
+<label for="scanSelect">Select scan</label>
+<select id="scanSelect">{scan_options}</select>
+</div>
+<div class="control-group">
+<label for="scanView">Comparison view</label>
+<select id="scanView">
+<option value="side-by-side">Side by side</option>
+<option value="baseline">Baseline only</option>
+<option value="candidate">Candidate only</option>
+</select>
+</div>
+<div class="scan-nav">
+<button type="button" id="previousScan">Previous</button>
+<button type="button" id="nextScan">Next</button>
+</div>
+<span class="scan-position" id="scanPosition">Scan 1 of {_integer(len(scan_payload))}</span>
+</div>
+<div class="scan-summary" id="scanSummary">
+{_e(initial_scan.get("name", "No scan selected"))}
+&nbsp; · &nbsp; Detection-count difference: {_signed(initial_scan.get("delta"), 0)}
+</div>
+<div class="scan-grid" id="scanGrid">
+{initial_scan_panels}
+</div>
+</section>
 
 <div class="footer">
 <p>Generated by SegTest. This report summarizes model outputs and runtime measurements. Ground-truth labels are required to calculate precision, recall, IoU, and segmentation quality.</p>
 </div>
 </main>
 <script>
-const themePicker = document.getElementById("reportTheme");
-themePicker.addEventListener("change", () => {{
-  document.body.dataset.theme = themePicker.value;
+const scanItems = {scan_payload_json};
+const scanSelect = document.getElementById("scanSelect");
+const scanView = document.getElementById("scanView");
+const scanBrowser = document.getElementById("scanBrowser");
+const scanPosition = document.getElementById("scanPosition");
+const scanSummary = document.getElementById("scanSummary");
+
+function makeLegend(container, instances) {{
+  container.replaceChildren();
+  if (!instances || instances.length === 0) {{
+    const note = document.createElement("span");
+    note.className = "note";
+    note.textContent = "No instance IDs at this threshold.";
+    container.append(note);
+    return;
+  }}
+  const legend = document.createElement("div");
+  legend.className = "instance-legend";
+  for (const item of instances) {{
+    const entry = document.createElement("span");
+    entry.className = "instance";
+    const swatch = document.createElement("i");
+    swatch.style.backgroundColor = item.color;
+    const label = document.createElement("b");
+    label.textContent = item.label;
+    entry.append(swatch, label);
+    legend.append(entry);
+  }}
+  container.append(legend);
+}}
+
+function updateModelPanel(prefix, item) {{
+  const name = item.name || "Model";
+  const count = item.detection_count ?? 0;
+  const confidence = item.mean_confidence == null
+    ? "—" : (item.mean_confidence * 100).toFixed(1) + "%";
+  const latency = item.inference_ms == null
+    ? "—" : Number(item.inference_ms).toFixed(1) + " ms";
+  document.getElementById(prefix + "Name").textContent = name;
+  document.getElementById(prefix + "Stats").textContent =
+    count + " detections · " + confidence + " mean confidence · " + latency;
+  const image = document.getElementById(prefix + "Image");
+  if (item.annotated) {{
+    image.src = item.annotated;
+    image.alt = "Annotated scan for " + name;
+    image.hidden = false;
+  }} else {{
+    image.removeAttribute("src");
+    image.hidden = true;
+  }}
+  document.getElementById(prefix + "Empty").hidden = Boolean(item.annotated);
+  makeLegend(document.getElementById(prefix + "Legend"), item.instances);
+}}
+
+function renderScan(index) {{
+  if (!scanItems.length) return;
+  const safeIndex = Math.max(0, Math.min(index, scanItems.length - 1));
+  scanSelect.value = String(safeIndex);
+  const scan = scanItems[safeIndex];
+  updateModelPanel("baseline", scan.baseline || {{}});
+  updateModelPanel("candidate", scan.candidate || {{}});
+  scanSummary.textContent =
+    scan.name + " · Detection-count difference: " +
+    (Number(scan.delta) > 0 ? "+" : "") + Number(scan.delta || 0);
+  scanPosition.textContent = "Scan " + (safeIndex + 1) + " of " + scanItems.length;
+  scanBrowser.dataset.view = scanView.value;
+  document.getElementById("previousScan").disabled = safeIndex === 0;
+  document.getElementById("nextScan").disabled = safeIndex === scanItems.length - 1;
+}}
+
+scanSelect.addEventListener("change", () => renderScan(Number(scanSelect.value)));
+scanView.addEventListener("change", () => {{
+  scanBrowser.dataset.view = scanView.value;
 }});
+document.getElementById("previousScan").addEventListener("click", () => {{
+  renderScan(Number(scanSelect.value) - 1);
+}});
+document.getElementById("nextScan").addEventListener("click", () => {{
+  renderScan(Number(scanSelect.value) + 1);
+}});
+renderScan(0);
 </script>
 </body>
 </html>
@@ -554,5 +724,6 @@ def generate_comparison_report(
     )
 
     report_path = run_dir / "comparison_report.html"
-    report_path.write_text(_render_html(data, run_dir), encoding="utf-8")
+    report_html = _render_html(data, run_dir)
+    report_path.write_text(report_html, encoding="utf-8")
     return report_path

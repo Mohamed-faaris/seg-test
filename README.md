@@ -214,3 +214,15 @@ Then run:
 ~~~
 
 Do not commit model weights, datasets, generated output folders or any private training artifacts.
+
+## Interactive model comparison report
+
+Use compare mode with at least two model checkpoints configured in `configs/compare.yaml`:
+
+~~~bash
+.venv/bin/segtest compare --config configs/compare.yaml
+~~~
+
+The result is an HTML report (`comparison_report.html`) with a scan browser. Select any scan from the dropdown, use Previous/Next to move through the scans, and switch the view between side-by-side, baseline-only, and candidate-only. Both model panels update together with their annotated image, instance-ID legend, detection count, mean confidence, and inference time. The scan list is ordered by the largest detection-count differences first.
+
+The report uses a fixed restrained blue, teal, amber, and violet accent palette on a white background. It has no theme picker, gradients, or PDF-generation step. Per-image and aggregate metrics remain available in tables, with the interactive scan viewer for visual inspection.

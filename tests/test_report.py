@@ -5,7 +5,7 @@ from PIL import Image
 from segtest.report import generate_comparison_report
 
 
-def test_comparison_report_is_plain_and_print_ready(tmp_path):
+def test_comparison_report_has_interactive_scan_browser_and_fixed_accents(tmp_path):
     model_names = ["model-a", "model-b"]
     summaries = []
     image_path = tmp_path / "images" / "sample.jpg"
@@ -55,17 +55,25 @@ def test_comparison_report_is_plain_and_print_ready(tmp_path):
     assert report.is_file()
     assert "Model comparison report" in content
     assert "Per-image comparison" in content
+    assert "Scan comparison" in content
     assert "id_1" in content
     assert "@media print" in content
     assert "linear-gradient" not in content
     assert "radial-gradient" not in content
     assert "View style studio" not in content
-    assert 'id="frameBorder"' not in content
-    assert 'id="reportTheme"' in content
-    assert '<option value="minimal">Minimal</option>' in content
-    assert '<option value="slate">Muted slate</option>' in content
-    assert '<option value="sage">Muted sage</option>' in content
-    assert "dataset.theme = themePicker.value" in content
+    assert 'id="reportTheme"' not in content
+    assert 'id="scanSelect"' in content
+    assert 'id="scanView"' in content
+    assert 'id="previousScan"' in content
+    assert 'id="nextScan"' in content
+    assert "const scanItems" in content
+    assert "function renderScan" in content
+    assert "side-by-side" in content
+    assert "--blue:" in content
+    assert "--teal:" in content
+    assert "--amber:" in content
+    assert "--violet:" in content
+    assert "sample.jpg" in content
     assert not (tmp_path / "comparison_report.pdf").exists()
     assert "_export_pdf" not in content
     assert (tmp_path / "comparison.csv").is_file()
